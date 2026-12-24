@@ -37,7 +37,7 @@ tr.go{cursor:pointer}tr.go:hover td,tr.at td{background:var(--wash)}td a.row{col
 dialog{border:0;padding:24px;width:min(480px,calc(100vw - 32px));color:var(--ink)}dialog::backdrop{background:#151c5099}dialog h2{font:780 28px/1.05 SX;margin-bottom:9px}
 .empty{display:flex;gap:18px;align-items:center;padding:26px 8px}.load{padding:60px 0;text-align:center;color:var(--mute)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:1080px){.split,.half{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap;padding:9px 16px 0}.top nav{order:3;width:calc(100% + 32px);margin:4px -16px 0;padding:0 8px}.top .lg{margin-right:0}main{padding:16px 16px 90px}}
+@media(max-width:1080px){.split,.half{grid-template-columns:minmax(0,1fr)}.top{flex-wrap:wrap;padding:9px 16px 0}.top nav{order:3;width:calc(100% + 32px);margin:4px -16px 0;padding:0 8px}.top .lg{margin-right:0}main{padding:16px 16px 30px}}
 @media(max-width:640px){h1{font-size:33px}.dl{grid-template-columns:repeat(2,minmax(0,1fr))}.hide{display:none}td,th{padding-left:6px;padding-right:6px}.hd .ac{margin-left:0;width:100%}.big{font-size:42px}.ev{grid-template-columns:72px 11px 1fr;gap:9px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.top,.ac,.guide{display:none!important}body,main{background:#fff;padding:0}}

@@ -5,3 +5,7 @@ test('nothing runs off the side of a phone', async ({ page }) => {
   expect(wide).toEqual([]);
 });
 test('an approver can decide on a phone', async ({ page }) => { await page.goto('/'); await page.getByRole('button', { name: /Suresh/ }).click(); await page.locator('header.top').waitFor(); await page.goto('/approvals'); await page.locator('#decide').getByRole('button', { name: 'Approve', exact: true }).click(); await expect(page.getByText(/^Approved\. RM/)).toBeVisible(); });
+test('nothing covers the buttons of a decision', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: /Suresh/ }).click(); await page.locator('header.top').waitFor(); await page.goto('/approvals');
+  for (const name of ['Approve', 'Ask a question', 'Reject']) { const b = page.locator('#decide').getByRole('button', { name, exact: true }); await b.scrollIntoViewIfNeeded(); expect(await b.evaluate(e => { const r = e.getBoundingClientRect(); return [0.1, 0.5, 0.9].every(x => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); }), name).toBe(true); }
+});
