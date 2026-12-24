@@ -82,6 +82,18 @@ public class Journeys(Server server) : IClassFixture<Server>
         Assert.Equal("11111w", (await v.Post($"/invoices/{id}/link-order", new { number = "po-1043" })).P("invoice").S("mark"));
     }
 
+    /// <summary>A server that stops half way must not leave anything behind that holds up the next one.</summary>
+    [Fact]
+    public async Task Reading_carries_on_after_a_server_died_with_a_lock()
+    {
+        var v = await server.Visit();
+        await using (var c = await server.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().OpenConnectionAsync())
+        await using (var q = new Npgsql.NpgsqlCommand("insert into hangfire.lock (resource, updatecount, acquired) values ('hangfire:JobRunner.Run', 0, now()) on conflict (resource) do update set acquired = now()", c)) await q.ExecuteNonQueryAsync();
+        await v.Post("/documents/sample/clean"); string? mark = null;
+        for (var n = 0; n < 60 && mark is null; n++) { await Task.Delay(500); mark = (await v.Get("/documents"))[0].S("mark"); }
+        Assert.Equal("11111w", mark);
+    }
+
     [Theory]
     [InlineData("clean", "11111w", null), InlineData("short", "1111x0", "Billed for 200, received 160."), InlineData("bank", "11x110", "different account"), InlineData("sums", "1x1110", "680.00"), InlineData("copy", "111x", "very same file"), InlineData("instructions", "1111x0", "Billed for 400, received 120."), InlineData("scan", "1", null)]
     public async Task Samples_travel_from_page_to_result(string kind, string mark, string? sentence)

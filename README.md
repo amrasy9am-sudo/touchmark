@@ -137,7 +137,7 @@ File by file, with how a request and a job travel: [docs/structure.md](docs/stru
 
 ```mermaid
 flowchart LR
-  P[Push] --> S["Server job<br>92 tests on real PostgreSQL<br>package weaknesses"]
+  P[Push] --> S["Server job<br>93 tests on real PostgreSQL<br>package weaknesses"]
   P --> B["Browser job<br>production image, 512 MB<br>10 tests, accessibility"]
   P --> R[Render] --> H{Healthy?} -->|yes| L[Live]
   P --> V[Vercel] --> L

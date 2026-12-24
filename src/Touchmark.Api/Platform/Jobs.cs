@@ -48,12 +48,19 @@ public sealed class JobRunner(Db db, IServiceProvider services, ILogger<JobRunne
 {
     private const int Tries = 4;
 
-    [AutomaticRetry(Attempts = Tries - 1, DelaysInSeconds = [15, 60, 300]), DisableConcurrentExecution(300)]
+    /// <summary>
+    /// One page is read at a time, because reading takes memory. The gate lives in this process and dies with it.
+    /// A lock kept in the database would outlive a server that stopped half way, and hold up everybody's work.
+    /// </summary>
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    [AutomaticRetry(Attempts = Tries - 1, DelaysInSeconds = [15, 60, 300])]
     public async Task Run(long id, Hangfire.Server.PerformContext? context, CancellationToken stop)
     {
         Row? job;
         await using (var tx = await db.System()) { job = await tx.One("update job set tries = tries + 1, state = 'running', started_at = now() where id = @id and state <> 'done' returning tenant_id, kind, target, tries", new { id }); await tx.Commit(); }
         if (job is null) return;
+        await Gate.WaitAsync(stop);
         try
         {
             switch (job.Get<string>("kind"))
@@ -70,6 +77,7 @@ public sealed class JobRunner(Db db, IServiceProvider services, ILogger<JobRunne
             await Finish(id, job.Get<int>("tries") >= Tries ? "stuck" : "running", e is Problem p ? p.Title : "Something unexpected happened. The details are in the server log.");
             throw;
         }
+        finally { Gate.Release(); }
     }
 
     private async Task Finish(long id, string state, string? message) { await using var tx = await db.System(); await tx.Run("update job set state = @state, message = @message, finished_at = now() where id = @id", new { id, state, message }); await tx.Commit(); }

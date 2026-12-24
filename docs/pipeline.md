@@ -4,7 +4,7 @@
 flowchart LR
   P[Push to main] --> S & B
   subgraph CI["GitHub Actions"]
-    S["server<br>92 tests on PostgreSQL 16<br>known weaknesses in packages"]
+    S["server<br>93 tests on PostgreSQL 16<br>known weaknesses in packages"]
     B["browser<br>builds the production image<br>runs it with 512 MB<br>10 browser tests"]
   end
   P --> R[Render builds the API image]
@@ -37,7 +37,7 @@ The workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 ## What is tested
 
-**92 server tests**
+**93 server tests**
 
 | Group | Examples |
 |---|---|
