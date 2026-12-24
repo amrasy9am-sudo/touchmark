@@ -91,15 +91,16 @@ public sealed class Db(NpgsqlDataSource source)
 {
     /// <summary>
     /// Opens a transaction as tm_app for one company. If the company is not set, PostgreSQL answers
-    /// with an error and not with everybody's rows.
+    /// with an error and not with everybody's rows. The account we connect with is never used as it
+    /// is, because a host may have given it the right to bypass row-level security.
     /// </summary>
-    public async Task<Tx> For(Guid tenant, bool asOwner = false)
+    public async Task<Tx> For(Guid tenant, bool asSystem = false)
     {
         var c = await source.OpenConnectionAsync();
         try
         {
             var t = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-            await using var cmd = new NpgsqlCommand((asOwner ? "" : "set local role tm_app; ") + $"select set_config('app.tenant_id', '{tenant:D}', true)", c, t);
+            await using var cmd = new NpgsqlCommand($"set local role {(asSystem ? "tm_system" : "tm_app")}; select set_config('app.tenant_id', '{tenant:D}', true)", c, t);
             await cmd.ExecuteNonQueryAsync();
             return new Tx(c, t, tenant);
         }
@@ -107,7 +108,7 @@ public sealed class Db(NpgsqlDataSource source)
     }
 
     /// <summary>For the few tasks above companies: migrations, sessions, the job queue and demo clean-up.</summary>
-    public Task<Tx> System() => For(Guid.Empty, asOwner: true);
+    public Task<Tx> System() => For(Guid.Empty, asSystem: true);
 
     public static string Normalise(string url)
     {

@@ -128,6 +128,24 @@ public class Journeys(Server server) : IClassFixture<Server>
 
 public class Defences(Server server) : IClassFixture<Server>
 {
+    /// <summary>Some hosts give an account that may bypass row-level security. Nothing may run with that right.</summary>
+    [Fact]
+    public async Task No_transaction_can_walk_past_the_company_rules()
+    {
+        await server.Visit(); var db = server.Services.GetRequiredService<Db>();
+        const string may = "select rolsuper or rolbypassrls from pg_roles where rolname = current_user";
+        await using (var tx = await db.System()) { Assert.False(await tx.Value<bool>(may)); Assert.Equal(0L, await tx.Value<long>("select count(*) from invoice")); }
+        await using (var tx = await db.For(Guid.NewGuid())) { Assert.False(await tx.Value<bool>(may)); Assert.Equal(0L, await tx.Value<long>("select count(*) from invoice")); }
+        await using (var tx = await db.For(Guid.NewGuid(), asSystem: true)) Assert.Equal(0L, await tx.Value<long>("select count(*) from export_batch"));
+    }
+
+    [Fact]
+    public async Task Every_company_starts_the_same_however_many_there_are()
+    {
+        var first = await (await server.Visit()).Get("/exports"); for (var n = 0; n < 3; n++) await server.Visit(); var last = await (await server.Visit()).Get("/exports");
+        Assert.Equal(first.P("batches").GetArrayLength(), last.P("batches").GetArrayLength()); Assert.Equal(first.P("batches")[0].S("number"), last.P("batches")[0].S("number"));
+    }
+
     [Fact]
     public async Task One_company_never_reaches_another()
     {

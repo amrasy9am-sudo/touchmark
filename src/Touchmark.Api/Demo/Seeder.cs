@@ -30,7 +30,7 @@ public static class Seeder
     public static async Task<(Guid, Dictionary<string, Guid>)> Create(Db db, Vault vault, DateTimeOffset now)
     {
         var tenant = Guid.CreateVersion7(); var today = DateOnly.FromDateTime(now.AddHours(8).DateTime);
-        await using var tx = await db.For(tenant, asOwner: true);
+        await using var tx = await db.For(tenant, asSystem: true);
         await tx.Run("insert into tenant (id, name, is_demo, expires_at) values (@tenant, 'Bahtera Medical Supplies', true, now() + interval '2 hours')");
         var who = new Dictionary<string, Guid>();
         foreach (var (role, name, initials) in People)

@@ -66,7 +66,7 @@ public static class Control
         api.MapPost("/demo/tamper", async (HttpContext http, Db db) =>
         {
             var me = http.Me(); if (!me.Demo) throw Problem.NotFound("This address");
-            await using var tx = await db.For(me.Tenant, asOwner: true);
+            await using var tx = await db.For(me.Tenant, asSystem: true);
             if (!(await tx.Verify()).Whole) throw Problem.Conflict("ALREADY_BROKEN", "The chain is already broken. Put the entry back first.");
             var n = await tx.Value<long?>("update audit_entry set action = replace(action, 'RM ', 'RM 9') where tenant_id = @tenant and sequence = (select max(sequence) from audit_entry where tenant_id = @tenant and action like 'Approved, RM %') returning sequence") ?? throw Problem.Invalid("There is no approval to change yet.");
             await tx.Commit(); return new { sequence = n };
@@ -74,7 +74,7 @@ public static class Control
         api.MapPost("/demo/untamper", async (HttpContext http, Db db) =>
         {
             var me = http.Me(); if (!me.Demo) throw Problem.NotFound("This address");
-            await using var tx = await db.For(me.Tenant, asOwner: true);
+            await using var tx = await db.For(me.Tenant, asSystem: true);
             if ((await tx.Verify()).FirstBad is not { } bad) return new { ok = true };
             await tx.Run("update audit_entry set action = replace(action, 'RM 9', 'RM ') where tenant_id = @tenant and sequence = @bad", new { bad });
             await tx.Commit(); return new { ok = true };

@@ -19,3 +19,5 @@ Short notes on choices that could have gone another way.
 **A machine never decides.** The reader gives values and says how sure it is. Ordinary code does the checks, and a person approves. Text on an invoice that looks like an instruction is reported and has no effect.
 
 **The visitor's address is the first one in the forwarded list.** It can be forged by someone who calls the API directly. It is used only to slow down the starting of demo companies, and a fixed cap on their number stands behind it.
+
+**No transaction uses the rights of the account we connect with.** The first live version did, for work above companies. Our test account was bound by row-level security, but the one Neon gives may bypass it, so preparing a second demo company saw the first one's rows and failed. That work now runs as `tm_system`, which cannot bypass the rules, and the tests connect with an account that can.
