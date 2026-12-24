@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The rules. No packages, no database, no clock, no network. -->
+</Project>

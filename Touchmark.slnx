@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Touchmark.Api/Touchmark.Api.csproj" />
+    <Project Path="src/Touchmark.Domain/Touchmark.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Touchmark.Tests/Touchmark.Tests.csproj" />
+  </Folder>
+</Solution>
