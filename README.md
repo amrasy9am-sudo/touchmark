@@ -15,7 +15,7 @@ A supplier bills for 100 cartons and delivers 90. Touchmark reads the invoice, c
 
 ![The match screen](docs/screens/match.webp)
 
-**Live demo: SITE_URL.** Pick a person and step into a private, invented company for two hours. No sign-up. The first visit after a quiet spell takes about a minute, because the free server has to wake.
+**Live demo: https://touchmark-invoices.vercel.app** Pick a person and step into a private, invented company for two hours. No sign-up. The first visit after a quiet spell takes about a minute, because the free server has to wake.
 
 ## Try these
 
