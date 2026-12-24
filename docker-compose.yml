@@ -1,0 +1,10 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: touchmark, POSTGRES_PASSWORD: local-only, POSTGRES_DB: touchmark }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "touchmark"], interval: 3s, retries: 20 }
+  api:
+    build: .
+    environment: { DATABASE_URL: "Host=db;Username=touchmark;Password=local-only;Database=touchmark", SITE_ORIGIN: "http://localhost:4200", PORT: 5080 }
+    ports: ["5080:5080"]
+    depends_on: { db: { condition: service_healthy } }

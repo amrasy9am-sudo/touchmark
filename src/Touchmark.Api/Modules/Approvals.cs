@@ -112,7 +112,7 @@ public static class Approvals
             return new
             {
                 next = await tx.Rows($"select i.id, i.number, s.name as supplier, coalesce(o.account_code, '5000') || ' ' || coalesce(o.cost_centre, 'General stock') as account, i.due_date, i.total - coalesce(i.credit_amount, 0) as pay, (true{clear}) as clear {ready} order by i.due_date"),
-                batches = await tx.Rows("select b.id, b.number, b.count, b.control_total, b.state, b.created_at, u.name as by, encode(b.sha256, 'hex') as fingerprint from export_batch b left join app_user u on u.tenant_id = b.tenant_id and u.id = b.created_by order by b.number desc limit 30"),
+                batches = await tx.Rows("select b.id, b.number, b.count, b.control_total, b.state, b.created_at, u.name as by, encode(b.sha256, 'hex') as fingerprint from export_batch b left join app_user u on u.tenant_id = b.tenant_id and u.id = b.created_by order by b.number desc limit 12"),
             };
         }).Needs(Can.Export);
         api.MapPost("/exports", async (HttpContext http, Db db) =>

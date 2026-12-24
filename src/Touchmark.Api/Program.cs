@@ -18,7 +18,7 @@ s.AddSingleton<Db>(); s.AddSingleton<Vault>(); s.AddSingleton<Sessions>(); s.Add
 s.AddSingleton<ModelReader>(); s.AddSingleton<ReadingService>(); s.AddTransient<JobRunner>();
 s.AddHttpClient("reader", c => c.Timeout = TimeSpan.FromSeconds(60));
 s.ConfigureHttpJsonOptions(o => Json.Make(o.SerializerOptions));
-s.Configure<ForwardedHeadersOptions>(o => { o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto; o.KnownIPNetworks.Clear(); o.KnownProxies.Clear(); });
+s.Configure<ForwardedHeadersOptions>(o => { o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto; o.KnownIPNetworks.Clear(); o.KnownProxies.Clear(); o.ForwardLimit = null; }); // two hosts stand in front, so the visitor is the first address in the list
 s.AddRateLimiter(o =>
 {
     static string Who(HttpContext h) => h.Request.Cookies[Sessions.Cookie] ?? h.Connection.RemoteIpAddress?.ToString() ?? "?";

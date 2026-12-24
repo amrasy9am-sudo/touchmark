@@ -188,8 +188,8 @@ public static class Seeder
         await tx.Run("insert into check_line select @tenant, run, 1, pol, 'Order and goods agree', true, qty, qty, round(qty * price, 2), 0, 0, case when story = 'price_high' then over when kind > 0.62 then round((price * qty * (0.004 + slow * 0.02))::numeric, 2) else 0 end, least(round(price * qty * 0.01, 2), 5) from g");
         await tx.Run("""
             insert into field_reading (tenant_id, invoice_id, field, original, value, certainty, settled, corrected_by, corrected_at)
-            select @tenant, inv, field, case when bad then case field when 'invoice_number' then replace(v, '0', 'O') when 'order_number' then replace(v, '-', ' ') else '(misread)' end else v end, v,
-              case when bad and r2 < 0.78 then 'unsure' when r2 > 0.93 then 'fairly' else 'sure' end, true, case when bad then @c::uuid end, case when bad then at + interval '1 hour' end
+            select @tenant, inv, field, case when bad then case field when 'invoice_number' then translate(v, '01', 'OI') when 'order_number' then replace(v, '-', ' ') else '(misread)' end else v end, v,
+              case when (bad and r2 < 0.78) or r2 < 0.014 then 'unsure' when r2 > 0.93 then 'fairly' else 'sure' end, true, case when bad then @c::uuid end, case when bad then at + interval '1 hour' end
             from (select g.inv, g.at, x.field, x.v, random() as r2, g.story = 'touched' and random() < x.risk as bad from g join invoice i on i.tenant_id = @tenant and i.id = g.inv cross join lateral (values
               ('supplier', (select name from supplier s where s.tenant_id = @tenant and s.id = g.supplier), 0.02), ('invoice_number', i.number, 0.16), ('invoice_date', i.invoice_date::text, 0.10), ('order_number', i.order_number, 0.22), ('subtotal', i.subtotal::text, 0.05), ('total', i.total::text, 0.03), ('bank_account', '•••• ' || lpad((1000 + g.n * 37 % 9000)::text, 4, '0'), 0.24)) x(field, v, risk)) y
             """, new { c = who["clerk"] });

@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: touchmark-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/ping
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SITE_ORIGIN
+        sync: false
+      - key: DEMO_LIMIT
+        value: "40"

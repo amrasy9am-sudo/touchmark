@@ -1,0 +1,48 @@
+name: CI
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils imagemagick tesseract-ocr fonts-liberation
+      # The tests run as an ordinary role, never as a superuser, because a superuser would walk past row-level security.
+      - run: psql postgres://postgres:ci@127.0.0.1/postgres -c "create role tm_owner login createrole password 'ci'" -c "create database touchmark_test owner tm_owner"
+      - run: dotnet test Touchmark.slnx -c Release
+        env: { TEST_DATABASE_URL: "postgres://tm_owner:ci@127.0.0.1:5432/touchmark_test" }
+      - run: dotnet list Touchmark.slnx package --vulnerable --include-transitive | tee /tmp/v && ! grep -q "has the following vulnerable" /tmp/v
+  browser:
+    runs-on: ubuntu-24.04
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: psql postgres://postgres:ci@127.0.0.1/postgres -c "create role tm_owner login createrole password 'ci'" -c "create database touchmark owner tm_owner"
+      # The same image that goes to production.
+      - run: docker build -t touchmark-api .
+      - run: docker run -d --name api --network host --memory 512m -e PORT=5080 -e DATABASE_URL=postgres://tm_owner:ci@127.0.0.1:5432/touchmark -e SITE_ORIGIN=http://localhost:4200 -e START_LIMIT=200 touchmark-api
+      - run: npm ci && npm audit --omit=dev --audit-level=high && npm run build
+        working-directory: web
+      - run: npx playwright install chromium --with-deps
+        working-directory: web
+      - run: curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:5080/api/v1/ping
+      - run: npx playwright test
+        working-directory: web
+      - if: failure()
+        run: docker logs api | tail -80

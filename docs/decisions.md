@@ -1,0 +1,21 @@
+# Decisions
+
+Short notes on choices that could have gone another way.
+
+**Decimals travel as text.** JavaScript numbers cannot hold every amount exactly, so the API sends `"1200.00"`, never `1200.0`.
+
+**Rules live apart from everything else.** `Touchmark.Domain` has no database, no web and no clock. The same input always gives the same answer, so 20,000 random orders, deliveries and invoices can be tried in a second.
+
+**PostgreSQL keeps companies apart, not the code.** Each request opens a transaction as the role `tm_app` with one company set. Row-level security is forced on every table. A forgotten `where` returns nothing instead of someone else's invoices.
+
+**A queue table comes before Hangfire.** Work is written to `job` in the same transaction as the change that caused it. If the process stops between the two, nothing is lost and nothing runs for a change that was rolled back.
+
+**EF Core for single records, plain SQL for lists.** EF Core tracks and saves one record well. The matching and reporting queries are clearer in SQL. Both use the same transaction.
+
+**Files are kept in the database.** The first design used object storage. Pages here are small and live for two hours, so one place to back up and one set of access rules won.
+
+**The page asks again instead of holding a line open.** SignalR was in the first design. On hosting that sleeps, asking every few seconds is simpler and recovers by itself.
+
+**A machine never decides.** The reader gives values and says how sure it is. Ordinary code does the checks, and a person approves. Text on an invoice that looks like an instruction is reported and has no effect.
+
+**The visitor's address is the first one in the forwarded list.** It can be forged by someone who calls the API directly. It is used only to slow down the starting of demo companies, and a fixed cap on their number stands behind it.

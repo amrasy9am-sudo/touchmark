@@ -1,0 +1,9 @@
+import { Component, inject, signal } from '@angular/core';
+import { Api, Say, Session } from '../core/api';
+import { DayPipe, ROLE } from '../core/format';
+import { Passkey } from '../core/passkey';
+@Component({
+  selector: 'tm-account', imports: [DayPipe],
+  template: `@if (s.me(); as m) {<div class="hd"><h1>{{ m.name }}</h1><span class="mu">{{ role[m.role] }}, {{ m.company }}</span><div class="ac"><button class="bt" (click)="s.signOut()">Leave</button></div></div><div class="half"><section class="sh"><h2>Passkeys</h2><p class="mu" style="margin-bottom:13px">Once you have one, every approval asks for your face, fingerprint or PIN. The key never leaves your device.</p>@for (p of m.passkeys; track p.id) {<p class="nt g" style="margin-bottom:9px"><b>{{ p.deviceName }}</b>, added {{ p.createdAt | day: 'time' }}</p>}<button class="bt p" [disabled]="busy() || !key.possible" (click)="add()">Register a passkey</button>@if (!key.possible) {<p class="mu">This browser cannot use passkeys.</p>}</section>@if (m.demo) {<section class="sh"><h2>Your demo company</h2><p>It ends at {{ m.demoEnds | day: 'time' }}, and everything in it is deleted. A passkey made here can be removed from your device’s password settings afterwards.</p></section>}</div>}`,
+})
+export class Account { api = inject(Api); s = inject(Session); say = inject(Say); key = inject(Passkey); role = ROLE; busy = signal(false); async add() { this.busy.set(true); try { const d = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone or iPad' : /Android/.test(navigator.userAgent) ? 'Android phone' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Win/.test(navigator.userAgent) ? 'Windows PC' : 'This device'; await this.key.register(d); await this.s.load(); this.say.show('Passkey registered. Approvals ask for it from now on.'); } catch (e: any) { if (e.name === 'NotAllowedError') this.say.show('The passkey was cancelled.', { bad: true }); else this.say.trouble(e); } finally { this.busy.set(false); } } }
