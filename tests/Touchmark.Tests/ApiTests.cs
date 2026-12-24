@@ -11,6 +11,13 @@ using Touchmark.Api.Platform;
 
 namespace Touchmark.Tests;
 
+/// <summary>
+/// One server for all of these tests. Hangfire keeps its settings in static fields, so when two servers share a process
+/// and one of them stops, the other quietly stops working through its jobs.
+/// </summary>
+[CollectionDefinition("server")]
+public sealed class OneServer : ICollectionFixture<Server>;
+
 /// <summary>The real server on a real PostgreSQL. Each visitor gets a company of their own, as in the demo.</summary>
 public sealed class Server : WebApplicationFactory<Program>
 {
@@ -40,7 +47,8 @@ public sealed class Visitor(HttpClient http)
 }
 public static class J { public static string? S(this JsonElement e, string k) => e.GetProperty(k).ToString() is { Length: > 0 } s ? s : null; public static JsonElement P(this JsonElement e, string k) => e.GetProperty(k); }
 
-public class Journeys(Server server) : IClassFixture<Server>
+[Collection("server")]
+public class Journeys(Server server)
 {
     [Fact]
     public async Task Missing_cartons_arrive_and_the_mark_closes()
@@ -82,16 +90,21 @@ public class Journeys(Server server) : IClassFixture<Server>
         Assert.Equal("11111w", (await v.Post($"/invoices/{id}/link-order", new { number = "po-1043" })).P("invoice").S("mark"));
     }
 
-    /// <summary>A server that stops half way must not leave anything behind that holds up the next one.</summary>
+    /// <summary>A server that stops half way must not leave work behind that nobody finishes.</summary>
     [Fact]
-    public async Task Reading_carries_on_after_a_server_died_with_a_lock()
+    public async Task Work_of_a_server_that_died_is_taken_up_again()
     {
-        var v = await server.Visit();
-        await using (var c = await server.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().OpenConnectionAsync())
-        await using (var q = new Npgsql.NpgsqlCommand("insert into hangfire.lock (resource, updatecount, acquired) values ('hangfire:JobRunner.Run', 0, now()) on conflict (resource) do update set acquired = now()", c)) await q.ExecuteNonQueryAsync();
-        await v.Post("/documents/sample/clean"); string? mark = null;
-        for (var n = 0; n < 60 && mark is null; n++) { await Task.Delay(500); mark = (await v.Get("/documents"))[0].S("mark"); }
-        Assert.Equal("11111w", mark);
+        var v = await server.Visit(); var document = Guid.Parse((await v.Post("/documents/sample/clean")).S("id")!);
+        var db = server.Services.GetRequiredService<Db>(); long id; var state = "";
+        async Task Until(string wanted, long job) { for (var n = 0; n < 240 && state != wanted; n++) { await Task.Delay(500); await using var tx = await db.System(); state = await tx.Value<string>("select state from job where id = @job", new { job }) ?? ""; } }
+        await using (var tx = await db.System()) id = await tx.Value<long>("select id from job where target = @document", new { document });
+        await Until("done", id); state = "";
+        // As a dead server leaves it: marked as running, and quiet.
+        await using (var tx = await db.System())
+        {
+            await tx.Run("update job set state = 'running', finished_at = null, seen_at = now() - interval '2 minutes' where id = @id", new { id }); await tx.Commit();
+        }
+        await Until("done", id); Assert.Equal("done", state);
     }
 
     [Theory]
@@ -99,7 +112,7 @@ public class Journeys(Server server) : IClassFixture<Server>
     public async Task Samples_travel_from_page_to_result(string kind, string mark, string? sentence)
     {
         var v = await server.Visit(); var id = (await v.Post($"/documents/sample/{kind}")).S("id"); JsonElement d = default;
-        for (var n = 0; n < 120; n++) { d = (await v.Get("/documents")).EnumerateArray().First(x => x.S("id") == id); if (d.S("invoiceState") is { } st and not "reading") break; await Task.Delay(500); }
+        for (var n = 0; n < 240; n++) { d = (await v.Get("/documents")).EnumerateArray().First(x => x.S("id") == id); if (d.S("invoiceState") is { } st and not "reading") break; await Task.Delay(500); }
         Assert.StartsWith(mark, d.S("mark")); if (sentence is not null) Assert.Contains(sentence, d.S("sentence")); if (kind == "instructions") Assert.Contains("instructions to software", d.S("message"));
     }
 
@@ -138,7 +151,8 @@ public class Journeys(Server server) : IClassFixture<Server>
     }
 }
 
-public class Defences(Server server) : IClassFixture<Server>
+[Collection("server")]
+public class Defences(Server server)
 {
     /// <summary>Some hosts give an account that may bypass row-level security. Nothing may run with that right.</summary>
     [Fact]
@@ -249,7 +263,8 @@ public class Defences(Server server) : IClassFixture<Server>
     }
 }
 
-public class PasskeyTests(Server server) : IClassFixture<Server>
+[Collection("server")]
+public class PasskeyTests(Server server)
 {
     private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256); private readonly byte[] _id = RandomNumberGenerator.GetBytes(16); private uint _count;
     private byte[] Auth(byte flags = 0x05) { _count++; return [.. SHA256.HashData("localhost"u8), flags, (byte)(_count >> 24), (byte)(_count >> 16), (byte)(_count >> 8), (byte)_count]; }

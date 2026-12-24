@@ -113,7 +113,7 @@ flowchart TD
   G -->|fourth failure| H[Stuck, shown on System health]
 ```
 
-The dispatcher also looks every 60 seconds, and picks up work whose server stopped half way. Every job is safe to run twice. A sweep every ten minutes removes demo companies that have ended.
+The dispatcher also looks every 15 seconds. A running job says every 10 seconds that it is alive, and one that has been quiet for 45 seconds is taken up again, because its server stopped half way. Every job is safe to run twice. A sweep every ten minutes removes demo companies that have ended.
 
 ## Choices worth explaining
 

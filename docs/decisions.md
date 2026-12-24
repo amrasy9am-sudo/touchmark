@@ -23,3 +23,5 @@ Short notes on choices that could have gone another way.
 **No transaction uses the rights of the account we connect with.** The first live version did, for work above companies. Our test account was bound by row-level security, but the one Neon gives may bypass it, so preparing a second demo company saw the first one's rows and failed. That work now runs as `tm_system`, which cannot bypass the rules, and the tests connect with an account that can.
 
 **One page at a time, by a gate in memory and not a lock in the database.** Hangfire can hold a lock in PostgreSQL so that jobs run one by one. When a server stopped half way the lock stayed behind, and nobody's invoice was read for ten minutes. A failing pipeline showed it. The gate now lives in the process and goes with it.
+
+**A job has a heartbeat, and the job table alone decides about trying again.** Work held by a server that died used to wait ten minutes. Now a job that has gone quiet for 45 seconds is taken up by whoever is alive. Hangfire only runs jobs. It no longer keeps a second opinion on retries.

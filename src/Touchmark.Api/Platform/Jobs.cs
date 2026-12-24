@@ -28,15 +28,16 @@ public sealed class OutboxDispatcher(Db db, JobQueue queue, IBackgroundJobClient
             {
                 await using (var tx = await db.System())
                 {
-                    // Also picks up work whose server stopped half way. Every job is safe to run twice.
+                    // Also takes back work that has gone quiet, because its server stopped half way. Every job is safe to run twice.
                     var due = await tx.Rows("""
-                        update job set state = 'running', started_at = now() where id in (select id from job
-                          where (state = 'waiting' and run_after <= now()) or (state = 'running' and started_at < now() - interval '10 minutes') order by run_after limit 20 for update skip locked) returning id
+                        update job set state = 'running', started_at = now(), seen_at = now() where id in (select id from job
+                          where (state = 'waiting' and run_after <= now()) or (state = 'running' and coalesce(seen_at, started_at) < now() - interval '45 seconds')
+                          order by run_after limit 20 for update skip locked) returning id
                         """);
                     foreach (var j in due) { var id = j.Get<long>("id"); hangfire.Enqueue<JobRunner>(r => r.Run(id, null, CancellationToken.None)); }
                     await tx.Commit();
                 }
-                await queue.Wait(TimeSpan.FromSeconds(60), stop);
+                await queue.Wait(TimeSpan.FromSeconds(15), stop);
             }
             catch (OperationCanceledException) { }
             catch (Exception e) { log.LogError(e, "The dispatcher stumbled"); await Task.Delay(5000, stop).ContinueWith(_ => { }, CancellationToken.None); }
@@ -54,33 +55,66 @@ public sealed class JobRunner(Db db, IServiceProvider services, ILogger<JobRunne
     /// </summary>
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    [AutomaticRetry(Attempts = Tries - 1, DelaysInSeconds = [15, 60, 300])]
+    /// <summary>The job table decides what is tried again and when. Hangfire only runs it, so there is one record of the truth.</summary>
+    [AutomaticRetry(Attempts = 0)]
     public async Task Run(long id, Hangfire.Server.PerformContext? context, CancellationToken stop)
     {
-        Row? job;
-        await using (var tx = await db.System()) { job = await tx.One("update job set tries = tries + 1, state = 'running', started_at = now() where id = @id and state <> 'done' returning tenant_id, kind, target, tries", new { id }); await tx.Commit(); }
-        if (job is null) return;
         await Gate.WaitAsync(stop);
         try
         {
-            switch (job.Get<string>("kind"))
+            Row? job;
+            await using (var tx = await db.System()) { job = await tx.One("update job set tries = tries + 1, state = 'running', started_at = now(), seen_at = now() where id = @id and state in ('waiting', 'running') returning tenant_id, kind, target, tries", new { id }); await tx.Commit(); }
+            if (job is null) return;
+            using var over = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            var alive = StayAlive(id, over.Token);
+            try
             {
-                case "read": await services.GetRequiredService<Reading.ReadingService>().Run(job.Get<Guid>("tenantId"), job.Get<Guid>("target"), stop); break;
-                case "bank_live": await Modules.Suppliers.MakeLive(db, job.Get<Guid>("tenantId"), job.Get<Guid>("target")); break;
-                default: throw new InvalidOperationException("Unknown kind of job");
+                switch (job.Get<string>("kind"))
+                {
+                    case "read": await services.GetRequiredService<Reading.ReadingService>().Run(job.Get<Guid>("tenantId"), job.Get<Guid>("target"), stop); break;
+                    case "bank_live": await Modules.Suppliers.MakeLive(db, job.Get<Guid>("tenantId"), job.Get<Guid>("target")); break;
+                    default: throw new InvalidOperationException("Unknown kind of job");
+                }
+                await Finish(id, "done", null, null);
             }
-            await Finish(id, "done", null);
-        }
-        catch (Exception e)
-        {
-            log.LogWarning(e, "Job {Id} failed", id);
-            await Finish(id, job.Get<int>("tries") >= Tries ? "stuck" : "running", e is Problem p ? p.Title : "Something unexpected happened. The details are in the server log.");
-            throw;
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                // The server is closing. The next one starts it afresh, and this try does not count.
+                await using var tx = await db.System(); await tx.Run("update job set state = 'waiting', tries = tries - 1, run_after = now() where id = @id", new { id }); await tx.Commit();
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Job {Id} failed", id);
+                var tries = job.Get<int>("tries"); var why = e is Problem p ? p.Title : "Something unexpected happened. The details are in the server log.";
+                if (tries >= Tries) await Finish(id, "stuck", why, null); else await Finish(id, "waiting", why, Pauses[tries - 1]);
+            }
+            finally { await over.CancelAsync(); await alive; }
         }
         finally { Gate.Release(); }
     }
 
-    private async Task Finish(long id, string state, string? message) { await using var tx = await db.System(); await tx.Run("update job set state = @state, message = @message, finished_at = now() where id = @id", new { id, state, message }); await tx.Commit(); }
+    private static readonly int[] Pauses = [15, 60, 300];
+
+    private async Task StayAlive(long id, CancellationToken over)
+    {
+        while (true)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), over);
+                await using var tx = await db.System(); await tx.Run("update job set seen_at = now() where id = @id and state = 'running'", new { id }); await tx.Commit();
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception e) { log.LogWarning(e, "Job {Id} could not say that it is alive", id); }
+        }
+    }
+
+    private async Task Finish(long id, string state, string? message, int? pause)
+    {
+        await using var tx = await db.System();
+        await tx.Run("update job set state = @state, message = @message, finished_at = case when @state = 'waiting' then null else now() end, run_after = now() + make_interval(secs => @pause) where id = @id", new { id, state, message, pause = pause ?? 0 });
+        await tx.Commit();
+    }
 
     /// <summary>Demo companies end after two hours. Everything they own goes with them.</summary>
     public async Task Sweep()
