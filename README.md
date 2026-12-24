@@ -18,7 +18,7 @@
 | [Every page](docs/pages.md) | 24 pages with pictures, who sees them, and why they look as they do |
 | [Design](docs/design.md) | The mark, colour, type, words, keyboard, accessibility |
 | [Database](docs/database.md) | 36 tables, how they relate, and the rules they keep |
-| [Security](docs/security.md) | Threats, defences, and what is not covered |
+| [Security](docs/security-design.md) | Threats, defences, and what is not covered |
 | [API](docs/api.md) | 71 addresses, permissions, roles, errors |
 | [Decisions](docs/decisions.md) | Choices that could have gone another way |
 
@@ -75,7 +75,7 @@ Change person at any time from the menu at the top right.
 ## Workflow
 
 ```mermaid
-flowchart LR
+flowchart TD
   A[PDF or photo] --> B[Job] --> C[Reader<br>text layer or OCR]
   C -->|a field is unsure| D[Reading bench<br>a person confirms]
   C --> E{Five checks<br>in plain code}
@@ -227,7 +227,7 @@ More: [docs/design.md](docs/design.md).
 - Files are opened by separate processes with hard limits.
 - Strict content policy, `__Host-` cookie, a required header on every change, rate limits.
 
-Threat by threat, and what is not covered: [docs/security.md](docs/security.md).
+Threat by threat, and what is not covered: [docs/security-design.md](docs/security-design.md).
 
 ## API
 

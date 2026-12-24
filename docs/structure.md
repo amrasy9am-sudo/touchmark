@@ -103,7 +103,7 @@ touchmark/
 ## How background work runs
 
 ```mermaid
-flowchart LR
+flowchart TD
   A[Request] -->|same transaction| B[(job)]
   A -->|after commit| C((bell))
   C --> D[Dispatcher] -->|for update skip locked| B
